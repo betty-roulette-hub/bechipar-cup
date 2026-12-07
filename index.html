@@ -782,7 +782,7 @@ const results=await Promise.allSettled([getRPC('cup_public_snapshot'),getRPC('cu
 let source=data.events;
 if(results[0].status==='fulfilled'){try{source=mergePublicEvents(data.events,results[0].value?.tournaments)}catch(e){console.warn('大会情報の取得に失敗',e)}}
 const hub=results[1].status==='fulfilled'?results[1].value:null;
-if(hub?.site){try{const {renderHubSchedules}=await import('./killer-schedule.mjs');renderHubSchedules(hub.site)}catch(e){console.warn('キラー別大会日時の表示に失敗',e)}}else{for(const n of document.querySelectorAll('[data-killer-schedule]'))n.textContent='開催日取得不可';}
+if(hub?.site){try{const {renderHubSchedules}=await import('./killer-schedule.mjs?v=20261207-deadline');renderHubSchedules(hub.site);setInterval(()=>renderHubSchedules(hub.site),1000)}catch(e){console.warn('キラー別大会日時の表示に失敗',e)}}else{for(const n of document.querySelectorAll('[data-killer-schedule]'))n.textContent='開催日取得不可';}
 if(hub&&hub.site&&Array.isArray(hub.news)&&hub.events&&Array.isArray(hub.supporters)){
  hubExtras=hub.events;hubEntryDeadlines=hub.site.entry_deadlines||{};for(const k of ['trailer','media','links','contact','recruitment','x_url'])data[k]=hub.site[k];data.news=hub.news;
  renderEvents(source);renderNews(data.news);renderTrailer();renderLinks();renderRecruit();records('theater-content',data.media||[],'大会PV・配信アーカイブは準備中です。',(c,e)=>{c.append(el('strong',e.title),link('映像を見る',e.url))});renderSupport(hub.supporters,true);

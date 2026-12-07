@@ -42,47 +42,80 @@ export function readRecruitment(site,key){
   const url=safeEntryUrl(v?.url);
   let state=Object.hasOwn(RECRUITMENT_STATES,v?.state)?v.state:'preparing';
   if(state==='open'&&!url)state='preparing';
-  return {state,url};
+  const deadline_date=validDate(v?.deadline_date)?v.deadline_date:'';
+  const deadline_time=deadline_date?(timePattern.test(v?.deadline_time||'')?v.deadline_time:'23:59'):'';
+  return {state,url,deadline_date,deadline_time};
 }
-export function setRecruitment(site,key,state,url){
+export function setRecruitment(site,key,state,url,deadline_date='',deadline_time=''){
   if(!Object.hasOwn(KILLER_THEATERS,key))throw Error('対象大会が不明です');
   if(!Object.hasOwn(RECRUITMENT_STATES,state))throw Error('募集状態を選択してください');
   const raw=String(url||'').trim(),clean=safeEntryUrl(raw);
   if(raw&&!clean)throw Error('参加申込先には正しいHTTPSのURLを入力してください');
   if(state==='open'&&!clean)throw Error('募集開始前に参加申込先URLを設定してください');
-  return {...(site||{}),killer_recruitment:{...(site?.killer_recruitment||{}),[key]:{state,url:clean}}};
+  if(deadline_date&&!validDate(deadline_date))throw Error('正しい申込期限の日付を入力してください');
+  if(deadline_time&&(!deadline_date||!timePattern.test(deadline_time)))throw Error('申込期限の時刻には日付も設定してください');
+  const effectiveTime=deadline_date?(deadline_time||'23:59'):'';
+  const schedule=readSchedule(site,key);
+  if(deadline_date&&schedule.date&&(deadline_date>schedule.date||(deadline_date===schedule.date&&schedule.time&&effectiveTime>schedule.time)))throw Error('申込期限は大会開始日時以前に設定してください');
+  return {...(site||{}),killer_recruitment:{...(site?.killer_recruitment||{}),[key]:{state,url:clean,deadline_date,deadline_time:effectiveTime}}};
 }
 
-export function renderHubSchedules(site, root=document) {
+// 日本時間で期限と開催日を判定。保存済みの募集状態とURLは変更しない。
+export function recruitmentTiming(schedule,recruitment,now=Date.now()){
+  const date=validDate(recruitment.deadline_date)?recruitment.deadline_date:'';
+  const time=date&&timePattern.test(recruitment.deadline_time||'')?recruitment.deadline_time:'23:59';
+  const deadline=date?Date.parse(date+'T'+time+':00+09:00'):NaN;
+  const state=recruitment.state==='open'&&Number.isFinite(deadline)&&now>=deadline?'closed':recruitment.state;
+  if(state==='open'&&date)return {state,text:'申込期限：'+scheduleLabel({date,time})};
+  if(state!=='closed')return {state,text:''};
+  if(!validDate(schedule.date))return {state,text:'申込受付終了'};
+  const today=new Date(now+9*3600000).toISOString().slice(0,10);
+  if(schedule.date===today)return {state,text:'本日開催'};
+  if(schedule.date<today)return {state,text:'申込受付終了'};
+  if(timePattern.test(schedule.time||'')){
+    const minutes=Math.floor((Date.parse(schedule.date+'T'+schedule.time+':00+09:00')-now)/60000);
+    const hours=Math.floor(minutes/60);
+    return {state,text:'開催まであと '+(minutes<1?'1分未満':Math.floor(hours/24)+'日 '+hours%24+'時間 '+minutes%60+'分')};
+  }
+  const days=Math.round((Date.parse(schedule.date+'T00:00:00+09:00')-Date.parse(today+'T00:00:00+09:00'))/86400000);
+  return {state,text:'開催まであと '+days+'日'};
+}
+function write(node,value){
+  if(node&&node.textContent!==value)node.textContent=value;
+}
+export function renderHubSchedules(site, root=document,now=Date.now()) {
   let any=false;
   for(const key of Object.keys(KILLER_THEATERS)){
     const node=root.querySelector('[data-killer-schedule="'+key+'"]');
     const schedule=readSchedule(site,key);
     if(node){
-      const recruitment=readRecruitment(site,key);
+      const r=readRecruitment(site,key),timing=recruitmentTiming(schedule,r,now);
       const dateLabel=schedule.date?scheduleLabel(schedule):'開催日未定';
-      node.textContent=dateLabel+(recruitment.state==='preparing'?'':' ／ '+RECRUITMENT_STATES[recruitment.state]);
-      any=any||!!schedule.date||recruitment.state!=='preparing';
+      write(node,dateLabel+(timing.state==='preparing'?'':' ／ '+RECRUITMENT_STATES[timing.state])+(timing.text?' ／ '+timing.text:''));
+      any=any||!!schedule.date||timing.state!=='preparing';
     }
   }
   const heading=root.querySelector('[data-killer-schedule-summary]');
-  if(heading)heading.textContent=any?'キラー別大会・開催情報':'キラー別大会・開催準備中';
+  write(heading,any?'キラー別大会・開催情報':'キラー別大会・開催準備中');
 }
-export function renderTheaterSchedule(site,key,root=document){
+export function renderTheaterSchedule(site,key,root=document,now=Date.now()){
   const dateNode=root.querySelector('#killerScheduleDate');
   const statusNode=root.querySelector('#overview .status');
   const schedule=readSchedule(site,key);
-  if(dateNode)dateNode.textContent=scheduleLabel(schedule);
-  const recruitment=readRecruitment(site,key);
-  if(statusNode)statusNode.textContent=recruitment.state==='open'?'参加募集中':recruitment.state==='closed'?'募集終了':schedule.date?'開催日決定':'開催準備中';
+  write(dateNode,scheduleLabel(schedule));
+  const recruitment=readRecruitment(site,key),timing=recruitmentTiming(schedule,recruitment,now);
+  write(statusNode,timing.state==='open'?'参加募集中':timing.state==='closed'?'募集終了':schedule.date?'開催日決定':'開催準備中');
+  for(const node of root.querySelectorAll('[data-killer-entry-timing]')){
+    write(node,timing.text);
+    node.hidden=!timing.text;
+  }
   const entry=root.querySelector('#entry');
   if(entry){
-    let status=entry.querySelector('p.sub');
-    if(status)status.textContent=RECRUITMENT_STATES[recruitment.state];
+    write(entry.querySelector('p.sub'),RECRUITMENT_STATES[timing.state]);
     let link=entry.querySelector('[data-killer-entry-link]');
-    if(recruitment.state==='open'&&recruitment.url){
+    if(timing.state==='open'&&recruitment.url){
       if(!link){link=entry.ownerDocument.createElement('a');link.className='rulelink';link.setAttribute('data-killer-entry-link','');link.textContent='参加申込はこちら';link.target='_blank';link.rel='noopener noreferrer';entry.append(link);}
-      link.href=recruitment.url;link.hidden=false;
-    }else if(link){link.removeAttribute('href');link.hidden=true;}
+      link.href=recruitment.url;link.hidden=false;link.style.removeProperty('display');
+    }else if(link){link.removeAttribute('href');link.hidden=true;link.style.display='none';}
   }
 }
