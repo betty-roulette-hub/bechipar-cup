@@ -791,5 +791,5 @@ if(hub&&hub.site&&Array.isArray(hub.news)&&hub.events&&Array.isArray(hub.support
 }
 records('champions-content',events.filter(e=>e.state==='archive'&&e.winner),'初代王者は、まだ決まっていない。ここに刻まれる、最初の栄光は誰の手に。',(c,e)=>{c.append(el('span','Vol.'+e.volume),el('strong',e.winner));if(e.url)c.append(link('大会記録へ',e.url))});
 </script><script id="theater-menu-d-interaction">(()=>{const details=document.querySelector('.theater-info-menu');if(!details)return;const summary=details.querySelector('summary');document.addEventListener('click',e=>{if(details.open&&!details.contains(e.target))details.open=false});details.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>details.open=false));document.addEventListener('keydown',e=>{if(e.key==='Escape'&&details.open){details.open=false;if(!document.getElementById('main-navigation').hidden)summary.focus()}});document.querySelector('.mobile-menu')?.addEventListener('click',()=>{if(document.getElementById('main-navigation').hidden)details.open=false});})();</script>
-</body>
+<script src="cup-lang.js"></script></body>
 </html>
