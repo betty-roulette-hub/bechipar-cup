@@ -734,6 +734,7 @@ function setFeaturedArt(volume){
  label.textContent=theater?'THEATER '+String(volume).padStart(2,'0'):'';
 }
 function renderEvents(source){source=enrichEvents(source);
+ source=source.map(e=>e.volume===2 && !['archive','cancelled','live'].includes(e.state) && (!e.date || (e.dateKey||e.startAt?.slice(0,10))==='2027-02-13') ? {...e,date:'調整中',dateKey:null,startAt:null} : e);
  grid.replaceChildren();
  const sorted=[...source].sort((a,b)=>a.volume-b.volume);const next=sorted.find(e=>e.state==='soon');events=sorted.filter(e=>e.state!=='soon'||e===next||e.volume<=Number(data.previewThrough||3));
  if(countdownTimer!==null){clearInterval(countdownTimer);countdownTimer=null}
