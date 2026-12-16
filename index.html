@@ -541,8 +541,8 @@ body{min-width:0} main{padding:0 14px 30px}.curtain{min-width:0;width:5%;opacity
   ],
   "media": [
     {
-      "title": "べちぱーCup Vol.1 大会PV",
-      "url": "https://youtu.be/nuPGM8GuxuE?si=4U9PyiTOM3H9aX6w"
+      "title": "べちぱーCup「霧の森の人形劇」",
+      "url": "https://youtu.be/31bjJQUQ5hk"
     }
   ],
   "support": [
@@ -581,8 +581,8 @@ body{min-width:0} main{padding:0 14px 30px}.curtain{min-width:0;width:5%;opacity
   "hub": null,
   "previewThrough": 3,
   "trailer": {
-    "title": "べちぱーCup Vol.1 大会PV",
-    "url": "https://youtu.be/nuPGM8GuxuE?si=4U9PyiTOM3H9aX6w"
+    "title": "べちぱーCup「霧の森の人形劇」",
+    "url": "https://youtu.be/31bjJQUQ5hk"
   },
   "recruitment": {
     "staff": {
@@ -784,7 +784,11 @@ if(results[0].status==='fulfilled'){try{source=mergePublicEvents(data.events,res
 const hub=results[1].status==='fulfilled'?results[1].value:null;
 if(hub?.site){try{const {renderHubSchedules}=await import('./killer-schedule.mjs?v=20261207-deadline');renderHubSchedules(hub.site);setInterval(()=>renderHubSchedules(hub.site),1000)}catch(e){console.warn('キラー別大会日時の表示に失敗',e)}}else{for(const n of document.querySelectorAll('[data-killer-schedule]'))n.textContent='開催日取得不可';}
 if(hub&&hub.site&&Array.isArray(hub.news)&&hub.events&&Array.isArray(hub.supporters)){
+ const defaultPV=data.trailer;
  hubExtras=hub.events;hubEntryDeadlines=hub.site.entry_deadlines||{};for(const k of ['trailer','media','links','contact','recruitment','x_url'])data[k]=hub.site[k];data.news=hub.news;
+ const oldPV=item=>youtubeID(item?.url)==='nuPGM8GuxuE';
+ if(!youtubeID(data.trailer?.url)||oldPV(data.trailer))data.trailer=defaultPV;
+ if(Array.isArray(data.media))data.media=data.media.map(item=>oldPV(item)?{...item,...defaultPV}:item);
  renderEvents(source);renderNews(data.news);renderTrailer();renderLinks();renderRecruit();records('theater-content',data.media||[],'大会PV・配信アーカイブは準備中です。',(c,e)=>{c.append(el('strong',e.title),link('映像を見る',e.url))});renderSupport(hub.supporters,true);
 }else{
  renderEvents(source);try{const rows=await getRPC('cup_support_public');renderSupport(rows,false)}catch(e){console.warn('協賛情報の取得に失敗',e)}
