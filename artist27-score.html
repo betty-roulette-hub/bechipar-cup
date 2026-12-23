@@ -220,15 +220,51 @@ g.restore();}
  }
  sample();setInterval(sample,4200);return
  }
+ let emergency=false,epoch=0,healthy=0
+ async function sheet(range){
+ const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),6500)
+ try{
+ const res=await fetch('https://docs.google.com/spreadsheets/d/1lVAmE4wWk0iHXg-nhuOWiWE_7D1cG7UjB0A4iHSemPs/gviz/tq?gid=270116&headers=1&range='+range+'&ts='+Date.now(),{credentials:'omit',referrerPolicy:'no-referrer',signal:ctrl.signal})
+ if(!res.ok)throw Error()
+ const raw=await res.text()
+ const {table}=JSON.parse(raw.slice(raw.indexOf('{'),raw.lastIndexOf('}')+1))
+ return table.rows.map(row=>row.c.map(cell=>cell?.v??null))
+ }finally{clearTimeout(timeout)}
+ }
+ function switchFeed(value){
+ if(emergency===value)return
+ emergency=value;epoch++;fails=0;display({})
+ }
+ async function backup(){
+ try{
+ const [[mode,num,round,side]]=await sheet('A1:D2')
+ if(mode==='通常'){switchFeed(false);return}
+ if(mode!=='緊急')throw Error()
+ switchFeed(true)
+ const i=Number(num)-1,r=Number(round)-1,k=['左','右'].indexOf(side)
+ if(!Number.isInteger(i)||i<0||i>7||![0,1].includes(r)||k<0)throw Error()
+ const rows=await sheet('A4:P20'),pair=rows.slice(i*2,i*2+2)
+ const n=pair.map(row=>row[1]),t=pair.map(row=>row[2])
+ if(pair.length!==2||!n.every(v=>N.includes(v))||n[0]===n[1]||!t.every(Number.isInteger)){display({});return}
+ const bits=pair[k].slice(6,11).concat(pair[1-k].slice(11,13))
+ if(bits.length!==7||!bits.every(x=>typeof x==='boolean'))throw Error()
+ display({i,r,k,n,t,s:bits.map(Number),done:!!pair[0][15]})
+ healthy=Date.now()
+ }catch{if(emergency&&Date.now()-healthy>15000)display({})}
+ finally{setTimeout(backup,emergency?1800:4000)}
+ }
  async function poll(){
- const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),5000)
+ if(emergency){setTimeout(poll,800);return}
+ const at=epoch,ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),5000)
  try{
  const r=await fetch(api,{headers:{'x-panel':token},signal:ctl.signal,cache:'no-store'})
  if(!r.ok)throw Error()
- display(await r.json());fails=0
- }catch{if(++fails>=3)display({})}finally{clearTimeout(timer);setTimeout(poll,800)}
+ const data=await r.json()
+ if(at===epoch){display(data);fails=0}
+ }catch{if(at===epoch&&++fails>=3)display({})}finally{clearTimeout(timer);setTimeout(poll,800)}
  }
- poll()
+ backup();poll()
+
 }
 let state={},busy=false,online=false,lastClick={}
 function paint(){
@@ -294,7 +330,7 @@ $('status').textContent='管理者ログイン'
 box.innerHTML='<h3>大会運営用</h3><input id=email type=email placeholder="大会用メール"><input id=pass type=password placeholder="専用パスワード"><button onclick="login(&quot;token?grant_type=password&quot;)">ログイン</button><button onclick="login(&quot;signup&quot;)">初回登録</button><p>初回は確認メールを開いてからここに戻り、ログインしてください。担当者は配布された専用リンクから入室できます。</p>'
 }else{
 if(!invite)token=auth.access_token
-box.innerHTML='<button onclick="logout()">退出</button>'+(invite?'':'<details><summary>担当者・OBS・スプシ連携</summary><p>キラー・サバ両方の入力と修正ができます。運営2人に同じURLを渡してください。</p><button class=gold id=both onclick="sharedLink(false)">運営共通リンクを発行・コピー</button> <button onclick="sharedLink(true)">共通のみ再発行</button><hr><p>初回だけ発行し、各リンクを控えてください。スプシの「パネル確定結果」A1にはコピーした式を貼ります。</p><button onclick="issue()">リンク一括発行・更新</button><div id=links></div></details>')
+box.innerHTML='<button onclick="logout()">退出</button>'+(invite?'':'<details><summary>担当者・OBS・スプシ連携</summary><p><a style="color:#ffdc98" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/1lVAmE4wWk0iHXg-nhuOWiWE_7D1cG7UjB0A4iHSemPs/edit#gid=270116">緊急得点入力を開く</a>　配信切替はA2</p><p>キラー・サバ両方の入力と修正ができます。運営2人に同じURLを渡してください。</p><button class=gold id=both onclick="sharedLink(false)">運営共通リンクを発行・コピー</button> <button onclick="sharedLink(true)">共通のみ再発行</button><hr><p>初回だけ発行し、各リンクを控えてください。スプシの「パネル確定結果」A1にはコピーした式を貼ります。</p><button onclick="issue()">リンク一括発行・更新</button><div id=links></div></details>')
 if(!invite){links();if(sessionStorage.artistBoth)$('both').textContent='運営共通リンクをコピー'}
 sync()
 setInterval(()=>{if(!busy)sync()},1300)
