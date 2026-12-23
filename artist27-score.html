@@ -1,0 +1,208 @@
+<!doctype html><html lang=ja><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>THE ARTIST｜得点管理</title>
+<style>
+*{box-sizing:border-box}body{background:#071316;color:#f5f3e8;margin:auto;max-width:990px;padding:14px;font:15px/1.55 system-ui,sans-serif;color-scheme:dark}header,nav,.line{display:flex;align-items:center;justify-content:space-between;gap:7px}header{margin:5px 0 18px;font:24px Georgia;color:#f7d599;letter-spacing:2px}small,summary{font:13px system-ui;color:#aac6c8;letter-spacing:0}button,select,input{font:inherit;font-weight:600;background:#163036;color:#f6f4ed;border:1px solid #345056;border-radius:9px;padding:9px;min-height:47px;cursor:pointer;touch-action:manipulation;min-width:0}button:hover:enabled{border-color:#f6cf81}button:active{transform:scale(.97)}button:disabled{opacity:.42;cursor:default}select{width:100%;text-overflow:ellipsis}nav button{white-space:nowrap}.gold,.gold:disabled{color:#17201f;background:#f3cf8e}.on,.on:disabled{color:#94f1dc;border-color:#479587;background:#143c37;opacity:1}section,details{background:#0c2025;border:1px solid #284148;padding:16px;border-radius:14px;margin-top:12px}summary{cursor:pointer;font-size:15px}h3{margin:0 0 12px;color:#f4cf8a}h3 span{float:right;color:#eee}.grid,.teams,.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.teams{position:sticky;top:0;z-index:5;text-align:center;padding:12px 0;background:#071316}.team{position:relative;background:linear-gradient(120deg,#142e34,#0d2025);border-block:1px solid var(--c);padding:10px 3px;font-weight:bold}.team strong{font: bold 48px Georgia;color:var(--c);display:block}.team small{color:var(--c)}.line{margin:7px 0}.line button{min-width:46px}.line label{flex:1}.two button{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:4px;min-height:58px}.two b{color:#ffda8c;white-space:nowrap}p{color:#b1c9ca;margin:8px 0}aside{display:flex;gap:7px;margin:10px 0}aside button{flex:1}input{width:112px}table{width:100%;text-align:left;border-collapse:collapse}td,th{padding:8px 3px;border-bottom:1px solid #2c4649}output{position:absolute;top:0;left:0;width:100%;background:#061317f7;color:var(--fx);border-block:2px solid;padding:12px 1px;pointer-events:none;animation:flash 3s both;box-shadow:0 5px 14px #0007}output b{font: bold 23px Georgia;display:block} @keyframes flash{0%,100%{opacity:0;transform:translateY(-8px)}10%,88%{opacity:1;transform:none}20%{text-shadow:0 0 15px currentColor}}
+@media(max-width:720px){body{padding:9px;font-size:14px}header{font-size:18px}section{padding:11px}.grid{grid-template-columns:1fr;gap:0}.team strong{font-size:36px}.teams{gap:6px}.line button{min-width:42px;padding:7px}.two{gap:6px}.two button{font-size:13px;padding:7px}nav select{font-size:16px}nav{flex-wrap:wrap}nav select{flex:1}}
+</style>
+<header>THE ARTIST　<small>得点管理</small> <small id=status>接続待ち</small></header><nav><select id=match aria-label="試合選択"></select><button onclick="document.querySelector('main+details').open=true;document.querySelector('main+details').scrollIntoView()">予選順位 ↓</button></nav>
+<main id=app></main><details><summary>予選順位・確定結果</summary><div id=rank></div><button onclick="csv()">確定分をCSV保存</button> <button onclick="scrollTo(0,0)">↑ 操作に戻る</button></details>
+<p>3人用テスト版｜担当者ごとに入力。減点と確定は管理者のみ。OBSはライブ表示、スプシは確定結果のみ。加点表示は無音のプレビューです。</p>
+<script>
+const $=id=>document.getElementById(id),N=['みんなのIDOL','GAPS','チームβ','カラスとNeko','BLUE NOIR','かぁかぁくらぶ','金烏玉兎'],P=[[1,3],[0,5],[2,4],[6,1],[3,0],[5,2],[4,6]],times=['18:00','18:40','19:20','20:30','21:10','21:50','22:30','23:25'],L=['直撃カラス','追撃カラス','2連カラス','チェイス中2連','別サバイバー負傷','ライト救助①','ライト救助②'],W=[1,1,3,4,5,2,2],key='artistLocal27-v1'
+function fresh(){return {first:null,r:0,h:[0,0,0,0],g:0,e:0,a:0,s:Array(7).fill(0),p:0,bp:'',done:false}}
+function empty(){return {r:0,first:null,m:[fresh(),fresh()],p:[0,0],bp:['',''],done:false}}
+let D=Array.from({length:8},empty),i=0,undo=D.map(()=>[]),queue=[],timer,fx
+const sum=a=>a.reduce((x,y)=>x+y,0)
+function score(m){let s=m.s.map((v,j)=>v*W[j]);return [sum(m.h),sum(s.slice(0,5)),2*m.g+3*m.e+(m.a===2?1:0),sum(s.slice(5))]}
+function total(d){let a=d.p.map(v=>-v);d.m.forEach((m,r)=>{let [k,x,s,y]=score(m),l=d.first^r;a[l]+=k+x;a[1-l]+=s+y});return a}
+function standings(){let t=N.map((n,id)=>({n,id,v:0,c:0}));P.forEach((pair,j)=>{if(D[j].done)pair.forEach((id,z)=>{t[id].c++;t[id].v+=total(D[j])[z]})});return t.sort((a,b)=>b.v-a.v)}
+function final(){let t=standings();return t.every(x=>x.c===2)&&t[0].v>t[1].v&&t[1].v>t[2].v?t.slice(0,2).map(x=>x.id):null}
+function B(label,fn,off=false,cls=''){return '<button class="'+cls+'" onclick="'+fn+'" '+(off?'disabled':'')+'>'+label+'</button>'}
+function stop(){clearTimeout(timer);queue=[];fx=null;document.querySelectorAll('output').forEach(n=>n.remove())}
+function show(){if(!fx)return;let [side,j]=fx;$('t'+side).innerHTML='<output style="--fx:'+(j===4?'#ffd05c':j>4?'#9ae8ff':'#d3ede5')+'">'+L[j]+'<b>+'+W[j]+'P</b></output>'}
+function next(){stopFx();fx=queue.shift();if(fx){show();timer=setTimeout(next,3000)}}
+function stopFx(){document.querySelectorAll('output').forEach(n=>n.remove())}
+function edit(fn){let d=D[i];if(d.done)return;undo[i].push(JSON.stringify(d));fn(d,d.m[d.r]);render()}
+function skill(j){let d=D[i];if(d.done||d.m[d.r].s[j])return;edit((d,m)=>m.s[j]=1);queue.push([d.first^d.r^Number(j>4),j]);if(!fx)next()}
+function back(){stop();D[i]=JSON.parse(undo[i].pop());render()}
+function change(n){stop();i=n;render();scrollTo(0,0)}
+$('match').onchange=e=>change(+e.target.value)
+function draw(){
+let d=D[i],r=d.r,m=d.m[r],z=d.done,T=total(d),l=d.first^r,t=standings(),F=final(),pair=P[i]||F||D[7].pair
+$('match').innerHTML=times.map((v,j)=>'<option value="'+j+'" '+(i===j?'selected':'')+'>'+v+' '+(j===7?'決勝':'予選'+(j+1))+'　'+(P[j]||F||[]).map(x=>N[x]).join(' vs ')+(D[j].done?' ✓':'')+'</option>').join('')
+$('rank').innerHTML='<p>確定した予選のみ集計。同点は同順位です。</p><table><tr><th>順位<th>チーム<th>試合<th>合計'+t.map(x=>'<tr><td>'+(1+t.findIndex(y=>y.v===x.v))+'<td>'+x.n+'<td>'+x.c+' / 2<td>'+x.v+' P').join('')+'</table>'+D.map((v,j)=>v.done?'<p>'+(j===7?'決勝':'予選'+(j+1))+'　'+(P[j]||v.pair).map((id,a)=>N[id]+' '+total(v)[a]).join(' ─ ')+'　勝者 '+N[(P[j]||v.pair)[winner(v)]]+'</p>':'').join('')
+if(!pair){$('app').innerHTML='<section>'+(t.every(x=>x.c===2)?'決勝進出または予選順位に同点があります。運営の判定後、予選1位・2位を順に選択してください。'+[0,1].map(a=>'<select id="f'+a+'">'+t.filter(x=>x.v===t[a].v).map(x=>'<option value="'+x.id+'">'+x.n+'</option>').join('')+'</select>').join('')+B('決勝カードを設定','choose()'):'予選7試合の確定後に上位2チームを表示します。')+'</section>';return}
+let n=pair.map(x=>N[x]),[k,x,s,y]=score(m)
+let html='<div class=teams>'+n.map((name,j)=>'<div class=team style="--c:'+(d.first===null?'#ccd9df':j===l?'#ffcf82':'#83dedd')+'">'+name+'<strong>'+T[j]+'</strong><small>'+(d.first===null?'先攻未設定':j===l?'キラー':'サバイバー')+'</small><div style="position:relative;height:84px;margin-top:6px;display:grid;place-items:center" id=t'+j+'><small>加点プレビュー</small></div></div>').join('')+'</div>'
+if(d.first===null){$('app').innerHTML=html+'<section><h3>先攻キラーを選択</h3><p>絵画くじでカラスを引いたチームをタップ</p><aside>'+n.map((name,j)=>B(name,'start('+j+')')).join('')+'</aside></section>';return}
+let btn=(a,b,c=false,h='')=>B(a,b,z||c,h)
+let count=(name,path,v,max)=>'<div class=line><label>'+name+'</label>'+btn('−','edit((d,m)=>'+path+'--)',v<=0)+'<b>'+v+'</b>'+btn('＋','edit((d,m)=>'+path+'++)',v>=max)+'</div>'
+let skills=ids=>'<div class=two>'+ids.map(j=>btn(L[j]+'<b>'+(m.s[j]?'✓ ':'')+'+'+W[j]+'</b>','skill('+j+')',m.s[j],m.s[j]?'on':'')).join('')+'</div>'
+html+='<div class=line><b>第'+(r+1)+'マッチ '+(z?'・確定済':'')+'</b>'+btn('↶ 戻す','back()',!undo[i].length)+B(r?'第1へ戻る':'攻守交代 →','flip()',false,'gold')+'</div>'
+html+='<div class=grid><section><h3>キラー <span>'+k+' ＋ '+x+' / 26</span></h3>'+skills([0,1,2,3,4])+'<p>同一攻撃は最高点のみ</p>'+m.h.map((v,j)=>'<div class=line><label>生存者 '+(j+1)+'</label>'+['0','1','2','処刑'].map((a,b)=>btn(a,'edit((d,m)=>m.h['+j+']='+b+')',v===b,v===b?'on':'')).join('')+'</div>').join('')+'</section>'
+html+='<section><h3 style="color:#83dedd">サバイバー <span>'+s+' ＋ '+y+' / 26</span></h3>'+skills([5,6])+count('修理完了 × 2P','m.g',m.g,5)+count('ゲート脱出 × 3P','m.e',m.e,4-m.h.filter(v=>v===3).length-Number(!!m.a))+'<p>ハッチ脱出</p><aside>'+['なし','未通電','通電後'].map((a,b)=>btn(a,'edit((d,m)=>m.a='+b+')',m.a===b,m.a===b?'on':'')).join('')+'</aside><p>試合全体の減点</p>'+n.map((a,j)=>count(a,'d.p['+j+']',d.p[j],99)).join('')+'</section></div>'
+let tie=T[0]===T[1]
+html+='<section><h3>試合結果　'+T.join(' − ')+'</h3>'+n.map((a,j)=>{let A=score(d.m[d.first^j]),C=score(d.m[1-(d.first^j)]);return '<p>'+a+'　キラー '+(A[0]+A[1])+' ／ サバ '+(C[2]+C[3])+' ／ 減点 '+d.p[j]+'</p>'}).join('')+(tie?'<p>同点判定用・各チームのサバイバー2位のBP</p>'+n.map((a,j)=>'<label class=line>'+a+'<input type=number min=0 value="'+d.bp[j]+'" '+(z?'disabled':'')+' oninput="D[i].bp['+j+']=this.value"></label>').join(''):'')+'<aside>'+(z?B('確定を解除','unlock()'):btn('技術点を取り消す','fix()')+btn('結果を確定','finish()',!r,'gold'))+'</aside>'+(!z?B('この試合を初期化','resetGame()'):'勝者　'+n[winner(d)])+'</section>'
+$('app').innerHTML=html;show()
+}
+function start(j){if(i===7)D[i].pair=final()||D[i].pair;D[i].first=j;render()}
+function choose(){let a=+$('f0').value,b=+$('f1').value;if(a===b)return alert('別のチームを選んでください');D[7].pair=[a,b];render()}
+function flip(){stop();undo[i]=[];D[i].r^=1;render();scrollTo(0,0)}
+function winner(d){let [a,b]=total(d);return a===b?Number(+d.bp[1]>+d.bp[0]):Number(b>a)}
+function finish(){
+let d=D[i], [a,b]=total(d)
+for(let [j,m] of d.m.entries()){
+let dead=m.h.filter(v=>v===3).length
+if(dead+m.e+Number(!!m.a)>4||m.e&&m.g<5||m.a===2&&m.g<5||m.a===1&&m.g===5)return alert('第'+(j+1)+'マッチの処刑数・脱出人数・通電状態を確認してください')
+}
+if(a===b&&(d.bp.some(x=>!/^\d+$/.test(x))||+d.bp[0]===+d.bp[1]))return alert('同点です。2位BPを入力してください。BPも同点の場合は運営判定まで保留してください。')
+if(confirm('両マッチの入力を確認しましたか？ '+a+' 対 '+b+' で確定します。')){stop();d.done=true;render()}}
+function clearFinal(){D[7]=empty();undo[7]=[]}
+function unlock(){if(i!==7&&D[7].pair){if(!confirm('予選を修正すると決勝の入力もリセットされます。続けますか？'))return;clearFinal()}D[i].done=false;render()}
+function resetGame(){if(confirm('表示中の試合の入力をすべて消しますか？')){stop();D[i]=empty();undo[i]=[];render()}}
+function fix(){let d=D[i],j=d.m[d.r].s.map((v,k)=>v&&(!state.role||(state.role===1?k<5:k>=5))?k:-1).filter(k=>k>=0)
+if(!j.length)return alert('基本点は各ボタンから直接変更できます。取り消せる技術点はありません。')
+let k=Number(prompt('取り消す番号を入力\n'+j.map(k=>(k+1)+'　'+L[k]).join('\n')))-1
+if(j.includes(k)){stop();edit((d,m)=>m.s[k]=0)}}
+function csv(){let rows=[['試合','チーム','先攻キラー','キラー基本','キラー技術','サバ基本','サバ技術','減点','合計','勝敗','同点判定BP',...L]]
+D.forEach((d,j)=>{if(d.done)(P[j]||d.pair).forEach((id,z)=>{let a=d.m[d.first^z],b=d.m[1-(d.first^z)],t=total(d);rows.push([j===7?'決勝':'予選'+(j+1),N[id],d.first===z?'○':'',...score(a).slice(0,2),...score(b).slice(2),d.p[z],t[z],winner(d)===z?'勝':'敗',t[0]===t[1]?d.bp[z]:'',...a.s.slice(0,5),...b.s.slice(5)])})})
+if(rows.length===1)return alert('確定した試合がありません')
+let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.join(',')).join('\r\n')],{type:'text/csv'}));a.download='Artist-results.csv';a.click()}
+const base='https://nasgfwkdqyvorynyayoh.supabase.co',api=base+'/functions/v1/artist27-score',pub='sb_publishable_bve9lOn2WobCdltWvtrXtw_UbqjK-Ml'
+const frag=location.hash.slice(1)
+if(/^(obs-)?[a-f0-9]{64}$/.test(frag))sessionStorage.artistInvite=frag
+history.replaceState(null,'',location.pathname)
+const invite=sessionStorage.artistInvite||'',obs=invite.startsWith('obs-')
+let token=invite.replace(/^obs-/,''),auth=JSON.parse(sessionStorage.artistAuth||'null')
+const box=document.createElement('section')
+document.querySelector('header').after(box)
+async function login(mode){
+try{
+const payload=mode==='token?grant_type=refresh_token'?{refresh_token:auth.refresh_token}:{email:$('email').value.trim(),password:$('pass').value}
+const r=await fetch(base+'/auth/v1/'+mode,{method:'POST',headers:{apikey:pub,'Content-Type':'application/json'},body:JSON.stringify(payload)})
+const data=await r.json()
+if(!r.ok)throw Error(data.msg||data.message||'再ログインしてください')
+if(!data.access_token)return alert('確認メールのリンクを開いてから、この画面でログインしてください。')
+sessionStorage.artistAuth=JSON.stringify(auth=data)
+token=auth.access_token
+if(payload.email)location.reload()
+}catch(e){if(mode.includes('refresh'))logout();else alert(e.message)}
+}
+function logout(){delete sessionStorage.artistAuth;delete sessionStorage.artistInvite;location.reload()}
+async function issue(){
+ if(!confirm('4種類のリンクを発行します。以前の担当者・OBSリンクとスプシ取込URLは無効になります。'))return
+ const arr=Array.from({length:4},()=>crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-',''))
+ const invites=await Promise.all(arr.map(async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,'0')).join('')))
+ const r=await fetch(api,{method:'POST',headers:{'x-panel':token},body:JSON.stringify({invites})})
+ if(!r.ok)return alert('発行できませんでした。再ログインしてください')
+ sessionStorage.artistLinks=JSON.stringify(arr)
+ links()
+}
+function links(){
+ const arr=JSON.parse(sessionStorage.artistLinks||'[]')
+ $('links').innerHTML=''
+ arr.forEach((v,j)=>{
+ const b=document.createElement('button')
+ b.textContent=['キラー','サバ','OBS','スプシ用の式'][j]+'をコピー'
+ b.onclick=async()=>{const s=j===3?'=IMPORTDATA("'+api+'?results='+v+'",",")':location.origin+location.pathname+'#'+(j===2?'obs-':'')+v
+ try{await navigator.clipboard.writeText(s);b.textContent='✓ '+b.textContent.replace(/^✓ /,'')}catch{prompt('コピー',s)}}
+ $('links').append(b)
+ })
+}
+async function live(){
+ document.documentElement.style.cssText='background:transparent!important'
+ document.body.style.cssText='margin:0;max-width:none;background:transparent!important'
+ document.body.innerHTML='<div id="bar" style="position:fixed;inset:0;color:white;font:bold 1.7vw sans-serif;text-shadow:0 2px 4px black"></div>'
+ let last
+ async function poll(){
+ try{
+ const r=await fetch(api,{headers:{'x-panel':token}})
+ if(!r.ok)throw Error()
+ const d=await r.json(),bar=$('bar')
+ if(!d.n){bar.innerHTML='';last=null;return}
+ for(let j=0;j<2;j++){
+ for(const [x,w,t] of [[j?74:25.8,13,d.n[j]],[j?60.4:39.4,9,d.t[j]]]){
+ let el=$(String(x))||document.createElement('div')
+ el.id=x;el.style.cssText='position:absolute;top:4.9%;text-align:center;white-space:nowrap;transform:translate(-50%,-50%);left:'+x+'%;font-size:'+Math.min(1.9,w/Array.from(String(t)).length)+'vw'
+ el.textContent=t;bar.append(el)
+ }}
+ if(last&&last.i===d.i&&last.r===d.r&&!d.done)d.s.forEach((v,j)=>{
+ if(v&&!last.s[j]){
+ let el=document.createElement('div')
+ el.style.cssText='position:absolute;top:10%;padding:.5vw;background:#10191ded;color:#ffdf99;transform:translateX(-50%);left:'+((d.k^Number(j>4))?74:26)+'%'
+ el.textContent=L[j]+' ＋'+W[j]+'P';bar.append(el);setTimeout(()=>el.remove(),3000)
+ }})
+ last=d
+ }catch{$('bar').innerHTML='';last=null}finally{setTimeout(poll,1000)}
+ }
+ poll()
+}
+let state={},busy=false,online=false,lastClick={}
+function paint(){
+ draw()
+ const role=state.role
+ $('match').disabled=!!role
+ if(role){
+ document.querySelectorAll('#app button').forEach(b=>{
+ const f=b.getAttribute('onclick')
+ if(!(b.closest('.grid>section')===document.querySelectorAll('.grid>section')[role-1]&&!f.includes('d.p['))&&!['fix()','back()'].includes(f))b.disabled=true
+ })
+ document.querySelectorAll('#app input,#app select').forEach(b=>b.disabled=true)
+ }
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('#app button')
+ if(!b)return
+ const id=b.getAttribute('onclick')
+ if(!online||busy||Date.now()-lastClick[id]<800){e.preventDefault();e.stopImmediatePropagation();return}
+ lastClick[id]=Date.now()
+},true)
+async function sync(write=false){
+ if(busy)return
+ if(write)busy=true
+ const sent=state.v
+ try{
+ if(!invite&&auth.expires_at*1000<Date.now()+120000)await login("token?grant_type=refresh_token")
+ const response=await fetch(api,{method:write?'POST':'GET',headers:{'x-panel':token},body:write?JSON.stringify({...state,D,i}):undefined})
+ if(!response.ok&&response.status!==409)throw Error()
+ const data=await response.json()
+ if(!write&&(busy||sent!==state.v||data.v<state.v))return
+ const role=data.role
+ if(!data.D&&!role){
+ state=data
+ busy=false
+ return sync(true)
+ }
+ if(data.D&&(write||state.v!==data.v||!online)){
+ const old=state.D?.[state.i],now=data.D[data.i]
+ const switchGame=state.i!==data.i||old?.r!==now.r||old?.first!==now.first
+ if(switchGame||response.status===409)stop()
+ const side=role===1?'k':'s'
+ if(!write&&(switchGame||!role||state[side]!==data[side])||response.status===409)undo=D.map(()=>[])
+ if(!write&&!role&&!switchGame&&old&&!now.done)now.bp=D[i].bp.slice()
+ if(!write&&!switchGame&&old&&old.first!==null){
+ now.m[now.r].s.forEach((v,j)=>{if(v&&!old.m[old.r].s[j])queue.push([now.first^now.r^Number(j>4),j])})
+ }
+ state=data;D=structuredClone(data.D);i=data.i;paint()
+ if(!fx&&queue.length)next()
+ }
+ online=!!data.D
+ $('status').textContent=['管理者','キラー担当','サバ担当'][role]+(online?' ・ 同期中':' ・ 管理者の開始待ち')
+ if(response.status===409)alert('入力は反映されませんでした。最新の得点を確認してください。')
+ }catch{
+ online=false;stop();$('status').textContent='接続できません。専用リンクと通信を確認してください'
+ }finally{if(write)busy=false;$('app').inert=!online;$('match').disabled=!online||!!state.role}
+}
+function render(){ $('app').inert=true;$('match').disabled=true;sync(true) }
+$('match').disabled=true
+if(obs)live()
+else if(!invite&&!auth){
+$('status').textContent='管理者ログイン'
+box.innerHTML='<h3>大会運営用</h3><input id=email type=email placeholder="大会用メール"><input id=pass type=password placeholder="専用パスワード"><button onclick="login(&quot;token?grant_type=password&quot;)">ログイン</button><button onclick="login(&quot;signup&quot;)">初回登録</button><p>初回は確認メールを開いてからここに戻り、ログインしてください。担当者は配布された専用リンクから入室できます。</p>'
+}else{
+if(!invite)token=auth.access_token
+box.innerHTML='<button onclick="logout()">退出</button>'+(invite?'':'<details><summary>担当者・OBS・スプシ連携</summary><p>初回だけ発行し、各リンクを控えてください。スプシの「パネル確定結果」A1にはコピーした式を貼ります。</p><button onclick="issue()">リンク一括発行・更新</button><div id=links></div></details>')
+if(!invite)links()
+sync()
+setInterval(()=>{if(!busy)sync()},1300)
+}
+</script></html>
