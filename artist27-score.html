@@ -5,7 +5,7 @@
 </style>
 <header>THE ARTIST　<small>得点管理</small> <small id=status>接続待ち</small></header><nav><select id=match aria-label="試合選択"></select><button onclick="document.querySelector('main+details').open=true;document.querySelector('main+details').scrollIntoView()">予選順位 ↓</button></nav>
 <main id=app></main><details><summary>予選順位・確定結果</summary><div id=rank></div><button onclick="csv()">確定分をCSV保存</button> <button onclick="scrollTo(0,0)">↑ 操作に戻る</button></details>
-<p>3人用テスト版｜担当者ごとに入力。減点と確定は管理者のみ。OBSはライブ表示、スプシは確定結果のみ。加点表示は無音のプレビューです。</p>
+<p>3人用テスト版｜運営共通は両側の入力が可能。減点と確定は管理者のみ。OBSはライブ表示、スプシは確定結果のみ。加点表示は無音のプレビューです。</p>
 <script>
 const $=id=>document.getElementById(id),N=['みんなのIDOL','GAPS','チームβ','カラスとNeko','BLUE NOIR','かぁかぁくらぶ','金烏玉兎'],P=[[1,3],[0,5],[2,4],[6,1],[3,0],[5,2],[4,6]],times=['18:00','18:40','19:20','20:30','21:10','21:50','22:30','23:25'],L=['直撃カラス','追撃カラス','2連カラス','チェイス中2連','別サバイバー負傷','ライト救助①','ライト救助②'],W=[1,1,3,4,5,2,2],key='artistLocal27-v1'
 function fresh(){return {first:null,r:0,h:[0,0,0,0],g:0,e:0,a:0,s:Array(7).fill(0),p:0,bp:'',done:false}}
@@ -59,7 +59,7 @@ if(confirm('両マッチの入力を確認しましたか？ '+a+' 対 '+b+' で
 function clearFinal(){D[7]=empty();undo[7]=[]}
 function unlock(){if(i!==7&&D[7].pair){if(!confirm('予選を修正すると決勝の入力もリセットされます。続けますか？'))return;clearFinal()}D[i].done=false;render()}
 function resetGame(){if(confirm('表示中の試合の入力をすべて消しますか？')){stop();D[i]=empty();undo[i]=[];render()}}
-function fix(){let d=D[i],j=d.m[d.r].s.map((v,k)=>v&&(!state.role||(state.role===1?k<5:k>=5))?k:-1).filter(k=>k>=0)
+function fix(){let d=D[i],j=d.m[d.r].s.map((v,k)=>v&&(!state.role||state.role===5||(state.role===1?k<5:k>=5))?k:-1).filter(k=>k>=0)
 if(!j.length)return alert('基本点は各ボタンから直接変更できます。取り消せる技術点はありません。')
 let k=Number(prompt('取り消す番号を入力\n'+j.map(k=>(k+1)+'　'+L[k]).join('\n')))-1
 if(j.includes(k)){stop();edit((d,m)=>m.s[k]=0)}}
@@ -87,13 +87,37 @@ token=auth.access_token
 if(payload.email)location.reload()
 }catch(e){if(mode.includes('refresh'))logout();else alert(e.message)}
 }
-function logout(){delete sessionStorage.artistAuth;delete sessionStorage.artistInvite;location.reload()}
+function logout(){delete sessionStorage.artistBoth;delete sessionStorage.artistAuth;delete sessionStorage.artistInvite;location.reload()}
+function changedSide(){
+ if(state.role!==5)return
+ const r=D[i].r,a=state.D[i].m[r],b=D[i].m[r]
+ const killer=m=>JSON.stringify([m.h,m.s.slice(0,5)])
+ return killer(a)!==killer(b)?1:2
+}
+async function sharedLink(renew){
+ let code=sessionStorage.artistBoth
+ if(!code||renew){
+ if(!confirm('運営共通リンクだけを発行します。以前の共通リンクは無効になります。担当別・OBS・スプシは変わりません。'))return
+ code=(crypto.randomUUID()+crypto.randomUUID()).replaceAll('-','')
+ const shared=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code))),b=>b.toString(16).padStart(2,'0')).join('')
+ try{
+ const res=await fetch(api,{method:'POST',headers:{'x-panel':token},body:JSON.stringify({shared})})
+ if(!res.ok)return alert('発行できませんでした。管理者の接続状態を確認してください。')
+ sessionStorage.artistBoth=code
+ $('both').textContent='運営共通リンクをコピー'
+ }catch{return alert('通信エラー。接続を確認してください。')}
+ }
+ const link=location.origin+location.pathname+'?staff=1#'+code
+ try{await navigator.clipboard.writeText(link);$('both').textContent='✓ 運営共通リンクをコピー済み'}catch{prompt('運営2人に同じリンクを渡してください',link)}
+}
 async function issue(){
- if(!confirm('4種類のリンクを発行します。以前の担当者・OBSリンクとスプシ取込URLは無効になります。'))return
+ if(!confirm('4種類のリンクを発行します。以前の運営共通・担当者・OBSリンクとスプシ取込URLは無効になります。'))return
  const arr=Array.from({length:4},()=>crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-',''))
  const invites=await Promise.all(arr.map(async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,'0')).join('')))
  const r=await fetch(api,{method:'POST',headers:{'x-panel':token},body:JSON.stringify({invites})})
  if(!r.ok)return alert('発行できませんでした。再ログインしてください')
+ delete sessionStorage.artistBoth
+ $('both').textContent='運営共通リンクを発行・コピー'
  sessionStorage.artistLinks=JSON.stringify(arr)
  links()
 }
@@ -214,7 +238,7 @@ function paint(){
  if(role){
  document.querySelectorAll('#app button').forEach(b=>{
  const f=b.getAttribute('onclick')
- if(!(b.closest('.grid>section')===document.querySelectorAll('.grid>section')[role-1]&&!f.includes('d.p['))&&!['fix()','back()'].includes(f))b.disabled=true
+ if(!((role===5?!!b.closest('.grid>section'):b.closest('.grid>section')===document.querySelectorAll('.grid>section')[role-1])&&!f.includes('d.p['))&&!['fix()','back()'].includes(f))b.disabled=true
  })
  document.querySelectorAll('#app input,#app select').forEach(b=>b.disabled=true)
  }
@@ -232,7 +256,7 @@ async function sync(write=false){
  const sent=state.v
  try{
  if(!invite&&auth.expires_at*1000<Date.now()+120000)await login("token?grant_type=refresh_token")
- const response=await fetch(api,{method:write?'POST':'GET',headers:{'x-panel':token},body:write?JSON.stringify({...state,D,i}):undefined})
+ const response=await fetch(api,{method:write?'POST':'GET',headers:{'x-panel':token},body:write?JSON.stringify({...state,D,i,teamSide:changedSide()}):undefined})
  if(!response.ok&&response.status!==409)throw Error()
  const data=await response.json()
  if(!write&&(busy||sent!==state.v||data.v<state.v))return
@@ -247,7 +271,7 @@ async function sync(write=false){
  const switchGame=state.i!==data.i||old?.r!==now.r||old?.first!==now.first
  if(switchGame||response.status===409)stop()
  const side=role===1?'k':'s'
- if(!write&&(switchGame||!role||state[side]!==data[side])||response.status===409)undo=D.map(()=>[])
+ if(!write&&(switchGame||!role||(role===5?state.v!==data.v:state[side]!==data[side]))||response.status===409)undo=D.map(()=>[])
  if(!write&&!role&&!switchGame&&old&&!now.done)now.bp=D[i].bp.slice()
  if(!write&&!switchGame&&old&&old.first!==null){
  now.m[now.r].s.forEach((v,j)=>{if(v&&!old.m[old.r].s[j])queue.push([now.first^now.r^Number(j>4),j])})
@@ -256,7 +280,7 @@ async function sync(write=false){
  if(!fx&&queue.length)next()
  }
  online=!!data.D
- $('status').textContent=['管理者','キラー担当','サバ担当'][role]+(online?' ・ 同期中':' ・ 管理者の開始待ち')
+ $('status').textContent=['管理者','キラー担当','サバ担当',null,null,'運営共通'][role]+(online?' ・ 同期中':' ・ 管理者の開始待ち')
  if(response.status===409)alert('入力は反映されませんでした。最新の得点を確認してください。')
  }catch{
  online=false;stop();$('status').textContent='接続できません。専用リンクと通信を確認してください'
@@ -270,8 +294,8 @@ $('status').textContent='管理者ログイン'
 box.innerHTML='<h3>大会運営用</h3><input id=email type=email placeholder="大会用メール"><input id=pass type=password placeholder="専用パスワード"><button onclick="login(&quot;token?grant_type=password&quot;)">ログイン</button><button onclick="login(&quot;signup&quot;)">初回登録</button><p>初回は確認メールを開いてからここに戻り、ログインしてください。担当者は配布された専用リンクから入室できます。</p>'
 }else{
 if(!invite)token=auth.access_token
-box.innerHTML='<button onclick="logout()">退出</button>'+(invite?'':'<details><summary>担当者・OBS・スプシ連携</summary><p>初回だけ発行し、各リンクを控えてください。スプシの「パネル確定結果」A1にはコピーした式を貼ります。</p><button onclick="issue()">リンク一括発行・更新</button><div id=links></div></details>')
-if(!invite)links()
+box.innerHTML='<button onclick="logout()">退出</button>'+(invite?'':'<details><summary>担当者・OBS・スプシ連携</summary><p>キラー・サバ両方の入力と修正ができます。運営2人に同じURLを渡してください。</p><button class=gold id=both onclick="sharedLink(false)">運営共通リンクを発行・コピー</button> <button onclick="sharedLink(true)">共通のみ再発行</button><hr><p>初回だけ発行し、各リンクを控えてください。スプシの「パネル確定結果」A1にはコピーした式を貼ります。</p><button onclick="issue()">リンク一括発行・更新</button><div id=links></div></details>')
+if(!invite){links();if(sessionStorage.artistBoth)$('both').textContent='運営共通リンクをコピー'}
 sync()
 setInterval(()=>{if(!busy)sync()},1300)
 }
