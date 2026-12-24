@@ -133,6 +133,77 @@ function links(){
  if(j===2){b.textContent='OBS 試合をコピー';const lobby=document.createElement('button');lobby.textContent='OBS ロビーをコピー';lobby.onclick=async()=>{const url=location.origin+location.pathname+'?lobby#obs-'+v;try{await navigator.clipboard.writeText(url);lobby.textContent='✓ OBS ロビーをコピー'}catch{prompt('コピー',url)}};$('links').append(lobby)}
  })
 }
+const mapApi=api.replace('artist27-score','artist27-draw')
+let historyMaps={},readyMaps=false
+async function pollDraw(forObs){
+ try{
+ const response=await fetch(mapApi,{headers:{'x-panel':token},cache:'no-store',signal:AbortSignal.timeout(7000)})
+ if(!response.ok)throw Error()
+ const data=await response.json()
+ if(forObs)projectWheel(data.wheel)
+ else if(!readyMaps||JSON.stringify(historyMaps)!==JSON.stringify(data.maps)){
+ historyMaps=data.maps||{};readyMaps=true;showMaps()
+ }
+ }catch{if(!forObs&&readyMaps){readyMaps=false;showMaps()}}
+ finally{setTimeout(()=>pollDraw(forObs),forObs?1300:7000)}
+}
+const mapNames=["コール・タワーⅠ", "レッカーズ・ヤード", "ランシッド・アバトワー", "落ちた避難所", "死の砂漠", "ザ・ゲーム", "ミッドウィッチ小学校", "地下施設", "治療シアター", "ラクーンシティ警察署東棟"]
+function showMaps(){
+ const el=$('drawBox')
+ if(!el)return
+ if(!readyMaps){el.textContent='マップ履歴に接続中…';return}
+ const pick=historyMaps?.[i],label=i===7?'決勝':'予選'+(i+1)
+ const pair=P[i]||D[i].pair
+ el.innerHTML='<strong>'+label+'　'+(pick?mapNames[pick.w]:'未抽選')+'</strong>'
+ if(!state.role){
+ const btn=(name,kind,off=false)=>{
+ const b=document.createElement('button');b.type='button';b.textContent=name;b.disabled=off;b.onclick=()=>requestDraw(kind);el.append(b)
+ }
+ if(pick)btn('決定済みマップを再表示','show')
+ else btn('本番抽選（1回限り）','draw',D[i].done||!pair)
+ btn('ロビー演出テスト','test')
+ }
+ const info=document.createElement('details')
+ info.innerHTML='<summary>マップ抽選履歴・対象10件</summary><p>'+Object.entries(historyMaps||{}).map(([j,m])=>(+j===7?'決勝':'予選'+(+j+1))+'　'+m.pair.map(t=>N[t]).join(' vs ')+'　'+mapNames[m.w]).join('<br>')+'</p><p>'+mapNames.join(' ／ ')+'</p><p>ロビーに約21秒間表示。攻守交代や得点の初期化でも抽選は保持されます。決勝は先攻設定後に抽選できます。</p>'
+ el.append(info)
+}
+async function requestDraw(mapAction){
+ if(!online||busy||state.role)return
+ const game=i,version=state.v
+ if(!confirm(mapAction==='draw'?(game===7?'決勝':'予選'+(game+1))+' の本番抽選を行います。引き直しはできません。ロビー配信の準備はできましたか？':mapAction==='test'?'両方のOBSロビーにテスト演出を流します。抽選履歴には残りません。':'同じマップをロビーに再表示しますか？'))return
+ busy=true;$('app').inert=true;$('match').disabled=true
+ try{
+ const r=await fetch(mapApi,{method:'POST',headers:{'x-panel':token},body:JSON.stringify({i:game,v:version,mapAction})})
+ if(!r.ok)throw Error()
+ const data=await r.json()
+ if(!data.wheel)throw Error()
+ historyMaps=data.maps||{};showMaps();projectWheel({...data.wheel,age:0},true)
+ }catch{alert('実行状況を履歴で確認してください。演出中や同時操作時は再抽選されません。')}
+ finally{busy=false;await sync()}
+}
+let lastProjection=0
+function projectWheel(w,admin=false){
+ if(!w||w.at<=lastProjection||w.age>=21000)return
+ lastProjection=w.at
+ const host=document.createElement('div')
+ host.style.cssText='position:fixed;inset:0;background:black;z-index:99999'
+ const frame=document.createElement('iframe')
+ frame.style.cssText='border:0;width:100%;height:100%;pointer-events:none'
+ frame.src='artist27-wheel.html?m='+(w.i+1)+'&w='+w.w+(w.kind==='show'||w.age>6500?'&result=1':'')+(w.kind==='test'?'&test=1':'')
+ host.append(frame)
+ if(w.kind==='test'){
+ const note=document.createElement('strong');note.textContent='演出テスト ・ 記録なし'
+ note.style.cssText='position:absolute;left:4%;top:4%;background:#7c1526;color:white;padding:10px;font:700 2vw sans-serif'
+ host.append(note)
+ }
+ if(admin){
+ const close=document.createElement('button')
+ close.textContent='管理画面に戻る';close.style.cssText='position:absolute;bottom:2%;right:2%'
+ close.onclick=()=>host.remove();host.append(close)
+ }
+ document.body.append(host);setTimeout(()=>host.remove(),21000-w.age)
+}
+
 async function live(){
  document.documentElement.style.cssText='background:transparent!important'
  document.body.style.cssText='margin:0;max-width:none;background:transparent!important'
@@ -263,11 +334,16 @@ g.restore();}
  if(at===epoch){display(data);fails=0}
  }catch{if(at===epoch&&++fails>=3)display({})}finally{clearTimeout(timer);setTimeout(poll,800)}
  }
- backup();poll()
+ if(lobby)pollDraw(true);backup();poll()
 
 }
 let state={},busy=false,online=false,lastClick={}
 function paint(){
+ if(!document.getElementById('drawBox')){
+ const box=document.createElement('section');box.id='drawBox'
+ document.querySelector('nav').after(box)
+ }
+ showMaps()
  draw()
  const role=state.role
  $('match').disabled=!!role
@@ -330,6 +406,7 @@ $('status').textContent='管理者ログイン'
 box.innerHTML='<h3>大会運営用</h3><input id=email type=email placeholder="大会用メール"><input id=pass type=password placeholder="専用パスワード"><button onclick="login(&quot;token?grant_type=password&quot;)">ログイン</button><button onclick="login(&quot;signup&quot;)">初回登録</button><p>初回は確認メールを開いてからここに戻り、ログインしてください。担当者は配布された専用リンクから入室できます。</p>'
 }else{
 if(!invite)token=auth.access_token
+pollDraw(false)
 box.innerHTML='<button onclick="logout()">退出</button>'+(invite?'':'<details><summary>担当者・OBS・スプシ連携</summary><p><a style="color:#ffdc98" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/1lVAmE4wWk0iHXg-nhuOWiWE_7D1cG7UjB0A4iHSemPs/edit#gid=270116">緊急得点入力を開く</a>　配信切替はA2</p><p>キラー・サバ両方の入力と修正ができます。運営2人に同じURLを渡してください。</p><button class=gold id=both onclick="sharedLink(false)">運営共通リンクを発行・コピー</button> <button onclick="sharedLink(true)">共通のみ再発行</button><hr><p>初回だけ発行し、各リンクを控えてください。スプシの「パネル確定結果」A1にはコピーした式を貼ります。</p><button onclick="issue()">リンク一括発行・更新</button><div id=links></div></details>')
 if(!invite){links();if(sessionStorage.artistBoth)$('both').textContent='運営共通リンクをコピー'}
 sync()
