@@ -162,6 +162,7 @@ function showMaps(){
  if(pick)btn('決定済みマップを再表示','show')
  else btn('本番抽選（1回限り）','draw',D[i].done||!pair)
  btn('ロビー演出テスト','test')
+ if(pick)btn('マップ抽選をリセット','reset')
  }
  const info=document.createElement('details')
  info.innerHTML='<summary>マップ抽選履歴・対象10件</summary><p>'+Object.entries(historyMaps||{}).map(([j,m])=>(+j===7?'決勝':'予選'+(+j+1))+'　'+m.pair.map(t=>N[t]).join(' vs ')+'　'+mapNames[m.w]).join('<br>')+'</p><p>'+mapNames.join(' ／ ')+'</p><p>ロビーに約21秒間表示。攻守交代や得点の初期化でも抽選は保持されます。決勝は先攻設定後に抽選できます。</p>'
@@ -170,15 +171,18 @@ function showMaps(){
 async function requestDraw(mapAction){
  if(!online||busy||state.role)return
  const game=i,version=state.v
- if(!confirm(mapAction==='draw'?(game===7?'決勝':'予選'+(game+1))+' の本番抽選を行います。引き直しはできません。ロビー配信の準備はできましたか？':mapAction==='test'?'両方のOBSロビーにテスト演出を流します。抽選履歴には残りません。':'同じマップをロビーに再表示しますか？'))return
+ const pick=historyMaps[game]
+ if(mapAction==='reset'&&!pick)return
+ if(!confirm(mapAction==='reset'?(game===7?'決勝':'予選'+(game+1))+'「'+mapNames[pick.w]+'」の抽選記録を消して未抽選に戻しますか？ 得点と他の試合は残ります。':mapAction==='draw'?(game===7?'決勝':'予選'+(game+1))+' の本番抽選を行います。抽選結果は記録されます。ロビー配信の準備はできましたか？':mapAction==='test'?'両方のOBSロビーにテスト演出を流します。抽選履歴には残りません。':'同じマップをロビーに再表示しますか？'))return
  busy=true;$('app').inert=true;$('match').disabled=true
  try{
- const r=await fetch(mapApi,{method:'POST',headers:{'x-panel':token},body:JSON.stringify({i:game,v:version,mapAction})})
+ const r=await fetch(mapApi,{method:'POST',headers:{'x-panel':token},body:JSON.stringify({i:game,v:version,mapAction,pickAt:pick?.at})})
  if(!r.ok)throw Error()
  const data=await r.json()
+ if(mapAction==='reset'&&data.reset){historyMaps=data.maps;showMaps();return}
  if(!data.wheel)throw Error()
  historyMaps=data.maps||{};showMaps();projectWheel({...data.wheel,age:0},true)
- }catch{alert('実行状況を履歴で確認してください。演出中や同時操作時は再抽選されません。')}
+ }catch{if(mapAction==='reset'){alert('抽選履歴を確認してください。演出中は約21秒待ってから操作してください。');return}alert('実行状況を履歴で確認してください。演出中や同時操作時は再抽選されません。')}
  finally{busy=false;await sync()}
 }
 let lastProjection=0
