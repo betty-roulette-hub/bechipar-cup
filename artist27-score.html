@@ -87,7 +87,7 @@ token=auth.access_token
 if(payload.email)location.reload()
 }catch(e){if(mode.includes('refresh'))logout();else alert(e.message)}
 }
-function logout(){delete sessionStorage.artistBoth;delete sessionStorage.artistAuth;delete sessionStorage.artistInvite;location.reload()}
+function logout(){delete sessionStorage.artistOBS;delete sessionStorage.artistLinks;delete sessionStorage.artistBoth;delete sessionStorage.artistAuth;delete sessionStorage.artistInvite;location.reload()}
 function changedSide(){
  if(state.role!==5)return
  const r=D[i].r,a=state.D[i].m[r],b=D[i].m[r]
@@ -110,6 +110,31 @@ async function sharedLink(renew){
  const link=location.origin+location.pathname+'?staff=1#'+code
  try{await navigator.clipboard.writeText(link);$('both').textContent='✓ 運営共通リンクをコピー済み'}catch{prompt('運営2人に同じリンクを渡してください',link)}
 }
+function obsButton(){
+ $('obsCopy').textContent=sessionStorage.artistOBS?'実況者用OBSリンクをコピー':'実況者用OBSリンクを発行・コピー'
+}
+async function obsLink(renew){
+ if(invite||!token||$('obsCopy').disabled)return
+ let v=sessionStorage.artistOBS
+ const makeURL=()=>location.origin+location.pathname+'?lobby#obs-'+v
+ if((renew||!v)&&!confirm('実況者用OBSリンクを発行します。以前のOBSリンクと配信用ファイルは使えなくなります。運営リンク・スプシ・得点は変わりません。続けますか？'))return
+ $('obsCopy').disabled=$('obsRenew').disabled=true
+ try{
+ if(renew||!v){
+ v=crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','')
+ const obsOnly=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v))),b=>b.toString(16).padStart(2,'0')).join('')
+ const res=await fetch(api,{method:'POST',headers:{'x-panel':token},body:JSON.stringify({obsOnly})})
+ if(!res.ok||!(await res.json()).obsIssued)throw Error()
+ sessionStorage.artistOBS=v
+ obsButton()
+ }else{
+ const r=await fetch(api,{headers:{'x-panel':v},cache:'no-store'})
+ if(!r.ok)return alert('リンクの有効性を確認できません。通信と発行状況を確認してください。')
+ }
+ try{await navigator.clipboard.writeText(makeURL());$('obsCopy').textContent='✓ 実況者用OBSリンクをコピー済み'}catch{prompt('実況者用OBSリンクをコピーしてください',makeURL())}
+ }catch{alert('発行・コピーを確認できません。接続とログイン状態を確認してください。')}
+ finally{$('obsCopy').disabled=$('obsRenew').disabled=false}
+}
 async function issue(){
  if(!confirm('4種類のリンクを発行します。以前の運営共通・担当者・OBSリンクとスプシ取込URLは無効になります。'))return
  const arr=Array.from({length:4},()=>crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-',''))
@@ -118,19 +143,20 @@ async function issue(){
  if(!r.ok)return alert('発行できませんでした。再ログインしてください')
  delete sessionStorage.artistBoth
  $('both').textContent='運営共通リンクを発行・コピー'
- sessionStorage.artistLinks=JSON.stringify(arr)
+ sessionStorage.artistOBS=arr[2];obsButton();sessionStorage.artistLinks=JSON.stringify(arr)
  links()
 }
 function links(){
  const arr=JSON.parse(sessionStorage.artistLinks||'[]')
  $('links').innerHTML=''
  arr.forEach((v,j)=>{
+ if(j===2)return
  const b=document.createElement('button')
  b.textContent=['キラー','サバ','OBS','スプシ用の式'][j]+'をコピー'
  b.onclick=async()=>{const s=j===3?'=IMPORTDATA("'+api+'?results='+v+'",",")':location.origin+location.pathname+'#'+(j===2?'obs-':'')+v
  try{await navigator.clipboard.writeText(s);b.textContent='✓ '+b.textContent.replace(/^✓ /,'')}catch{prompt('コピー',s)}}
  $('links').append(b)
- if(j===2){b.textContent='OBS 試合をコピー';const lobby=document.createElement('button');lobby.textContent='OBS ロビーをコピー';lobby.onclick=async()=>{const url=location.origin+location.pathname+'?lobby#obs-'+v;try{await navigator.clipboard.writeText(url);lobby.textContent='✓ OBS ロビーをコピー'}catch{prompt('コピー',url)}};$('links').append(lobby)}
+
  })
 }
 const mapApi=api.replace('artist27-score','artist27-draw')
@@ -411,8 +437,8 @@ box.innerHTML='<h3>大会運営用</h3><input id=email type=email placeholder="�
 }else{
 if(!invite)token=auth.access_token
 pollDraw(false)
-box.innerHTML='<button onclick="logout()">退出</button>'+(invite?'':'<details><summary>担当者・OBS・スプシ連携</summary><p><a style="color:#ffdc98" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/1lVAmE4wWk0iHXg-nhuOWiWE_7D1cG7UjB0A4iHSemPs/edit#gid=270116">緊急得点入力を開く</a>　配信切替はA2</p><p>キラー・サバ両方の入力と修正ができます。運営2人に同じURLを渡してください。</p><button class=gold id=both onclick="sharedLink(false)">運営共通リンクを発行・コピー</button> <button onclick="sharedLink(true)">共通のみ再発行</button><hr><p>初回だけ発行し、各リンクを控えてください。スプシの「パネル確定結果」A1にはコピーした式を貼ります。</p><button onclick="issue()">リンク一括発行・更新</button><div id=links></div></details>')
-if(!invite){links();if(sessionStorage.artistBoth)$('both').textContent='運営共通リンクをコピー'}
+box.innerHTML='<button onclick="logout()">退出</button>'+(invite?'':'<details><summary>担当者・OBS・スプシ連携</summary><p><a style="color:#ffdc98" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/1lVAmE4wWk0iHXg-nhuOWiWE_7D1cG7UjB0A4iHSemPs/edit#gid=270116">緊急得点入力を開く</a>　配信切替はA2</p><hr><p>実況者用｜ロビー・試合・マップ抽選共通</p><button class=gold id=obsCopy onclick="obsLink(false)">実況者用OBSリンクを発行・コピー</button> <button id=obsRenew onclick="obsLink(true)">OBSのみ再発行</button><p>同じURLを実況者2人に個別に渡してください。タブを閉じる前にURLを控えてください。再発行すると以前のOBSリンクは無効になります。</p><hr><p>キラー・サバ両方の入力と修正ができます。運営2人に同じURLを渡してください。</p><button class=gold id=both onclick="sharedLink(false)">運営共通リンクを発行・コピー</button> <button onclick="sharedLink(true)">共通のみ再発行</button><hr><p>全リンクの更新用です。実況者用だけなら上のボタンを使ってください。スプシの「パネル確定結果」A1にはコピーした式を貼ります。</p><button onclick="issue()">リンク一括発行・更新</button><div id=links></div></details>')
+if(!invite){sessionStorage.artistOBS ||= JSON.parse(sessionStorage.artistLinks||'[]')[2]||'';obsButton();links();if(sessionStorage.artistBoth)$('both').textContent='運営共通リンクをコピー'}
 sync()
 setInterval(()=>{if(!busy)sync()},1300)
 }
