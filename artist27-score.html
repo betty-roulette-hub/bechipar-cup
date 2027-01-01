@@ -3,7 +3,14 @@
 *{box-sizing:border-box}body{background:#071316;color:#f5f3e8;margin:auto;max-width:990px;padding:14px;font:15px/1.55 system-ui,sans-serif;color-scheme:dark}header,nav,.line{display:flex;align-items:center;justify-content:space-between;gap:7px}header{margin:5px 0 18px;font:24px Georgia;color:#f7d599;letter-spacing:2px}small,summary{font:13px system-ui;color:#aac6c8;letter-spacing:0}button,select,input{font:inherit;font-weight:600;background:#163036;color:#f6f4ed;border:1px solid #345056;border-radius:9px;padding:9px;min-height:47px;cursor:pointer;touch-action:manipulation;min-width:0}button:hover:enabled{border-color:#f6cf81}button:active{transform:scale(.97)}button:disabled{opacity:.42;cursor:default}select{width:100%;text-overflow:ellipsis}nav button{white-space:nowrap}.gold,.gold:disabled{color:#17201f;background:#f3cf8e}.on,.on:disabled{color:#94f1dc;border-color:#479587;background:#143c37;opacity:1}section,details{background:#0c2025;border:1px solid #284148;padding:16px;border-radius:14px;margin-top:12px}summary{cursor:pointer;font-size:15px}h3{margin:0 0 12px;color:#f4cf8a}h3 span{float:right;color:#eee}.grid,.teams,.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.teams{position:sticky;top:0;z-index:5;text-align:center;padding:12px 0;background:#071316}.team{position:relative;background:linear-gradient(120deg,#142e34,#0d2025);border-block:1px solid var(--c);padding:10px 3px;font-weight:bold}.team strong{font: bold 48px Georgia;color:var(--c);display:block}.team small{color:var(--c)}.line{margin:7px 0}.line button{min-width:46px}.line label{flex:1}.two button{display:flex;align-items:center;justify-content:space-between;text-align:left;gap:4px;min-height:58px}.two b{color:#ffda8c;white-space:nowrap}p{color:#b1c9ca;margin:8px 0}aside{display:flex;gap:7px;margin:10px 0}aside button{flex:1}input{width:112px}table{width:100%;text-align:left;border-collapse:collapse}td,th{padding:8px 3px;border-bottom:1px solid #2c4649}output{position:absolute;top:0;left:0;width:100%;background:#061317f7;color:var(--fx);border-block:2px solid;padding:12px 1px;pointer-events:none;animation:flash 3s both;box-shadow:0 5px 14px #0007}output b{font: bold 23px Georgia;display:block} @keyframes flash{0%,100%{opacity:0;transform:translateY(-8px)}10%,88%{opacity:1;transform:none}20%{text-shadow:0 0 15px currentColor}}
 @media(max-width:720px){body{padding:9px;font-size:14px}header{font-size:18px}section{padding:11px}.grid{grid-template-columns:1fr;gap:0}.team strong{font-size:36px}.teams{gap:6px}.line button{min-width:42px;padding:7px}.two{gap:6px}.two button{font-size:13px;padding:7px}nav select{font-size:16px}nav{flex-wrap:wrap}nav select{flex:1}}
 </style>
-<header>THE ARTIST　<small>得点管理</small> <small id=status>接続待ち</small></header><nav><select id=match aria-label="試合選択"></select><button onclick="document.querySelector('main+details').open=true;document.querySelector('main+details').scrollIntoView()">予選順位 ↓</button></nav>
+<header>THE ARTIST　<small>得点管理</small> <small id=status>接続待ち</small></header><nav><select id=match aria-label="試合選択"></select><button onclick="document.querySelector('main+details').open=true;document.querySelector('main+details').scrollIntoView()">予選順位 ↓</button></nav><details id="individual" hidden><summary>個人スコア・部門別順位（予選）</summary>
+<p>DBDリザルトのスコアを入力。2戦目は順位表の「編集」から追加してください。未出場・未入力は空欄、0点は0を入力。決勝・大会独自の加点は対象外です。</p>
+<div id="awForm"><select id="awTeam" aria-label="チーム"></select> <select id="awKind" aria-label="部門"><option value="K">キラー</option><option value="S">サバイバー</option></select> <input id="awName" maxlength="60" placeholder="選手名" aria-label="選手名">
+<label><span></span> <input id="awFirst" inputmode="numeric" maxlength="7"></label> <label><span></span> <input id="awSecond" inputmode="numeric" maxlength="7"></label>
+<button id="awSave" class="gold" onclick="saveAward()">追加</button> <button onclick="clearEntry();$('awMsg').textContent=''">入力クリア</button> <button id="awDelete" hidden onclick="saveAward(true)">個人記録を削除</button></div>
+<p id="awMsg" role="status"></p><p>最高点が同じ場合はもう一方の点数で比較。空欄は0点より下、両方とも同じなら同順位。各部門 1位 3,000円 ／ 2位・3位 各1,000円</p>
+<h3>キラー部門</h3><div style="overflow:auto"><table><thead><tr><th>順位</th><th>チーム</th><th>選手</th><th>1戦目</th><th>2戦目</th><th>最高点</th><th></th></tr></thead><tbody id="awK"></tbody></table></div><h3>サバイバー部門</h3><div style="overflow:auto"><table><thead><tr><th>順位</th><th>チーム</th><th>選手</th><th>1戦目</th><th>2戦目</th><th>最高点</th><th></th></tr></thead><tbody id="awS"></tbody></table></div></details>
+<style>#individual[hidden],#awDelete[hidden]{display:none!important}#awForm{display:flex;gap:8px;align-items:center;flex-wrap:wrap}#awForm input,#awForm select{width:auto;max-width:100%}#awForm label input{width:8em}#individual table{white-space:nowrap;width:100%}#individual td,#individual th{padding:6px;text-align:center;border-bottom:1px solid #305159}#individual td:nth-child(6),#awMsg{color:#ffd58a}</style>
 <main id=app></main><details><summary>予選順位・確定結果</summary><div id=rank></div><button onclick="csv()">確定分をCSV保存</button> <button onclick="scrollTo(0,0)">↑ 操作に戻る</button></details>
 <p>3人用テスト版｜運営共通は両側の得点入力・減点・結果確定が可能です。確定解除は管理者のみ。OBSはライブ表示、スプシは確定結果のみ。加点表示は無音のプレビューです。</p>
 <script>
@@ -58,7 +65,7 @@ if(a===b&&(d.bp.some(x=>!/^\d+$/.test(x))||+d.bp[0]===+d.bp[1]))return alert('�
 if(confirm('両マッチの入力を確認しましたか？ '+a+' 対 '+b+' で確定します。')){stop();d.done=true;render()}}
 function clearFinal(){D[7]=empty();undo[7]=[]}
 function unlock(){if(i!==7&&D[7].pair){if(!confirm('予選を修正すると決勝の入力もリセットされます。続けますか？'))return;clearFinal()}D[i].done=false;render()}
-function resetGame(){if(confirm('表示中の試合の入力をすべて消しますか？')){stop();D[i]=empty();undo[i]=[];render()}}
+function resetGame(){if(confirm('表示中の試合のチーム得点と進行を初期化しますか？個人スコアは残ります。')){stop();D[i]=empty();undo[i]=[];render()}}
 function fix(){let d=D[i],j=d.m[d.r].s.map((v,k)=>v&&(!state.role||state.role===5||(state.role===1?k<5:k>=5))?k:-1).filter(k=>k>=0)
 if(!j.length)return alert('基本点は各ボタンから直接変更できます。取り消せる技術点はありません。')
 let k=Number(prompt('取り消す番号を入力\n'+j.map(k=>(k+1)+'　'+L[k]).join('\n')))-1
@@ -398,7 +405,57 @@ document.addEventListener('click',e=>{
  if(!online||busy||Date.now()-lastClick[id]<800){e.preventDefault();e.stopImmediatePropagation();return}
  lastClick[id]=Date.now()
 },true)
+const awardBox=$('individual')
+let awardRows=[],editing=null,awardPending=false,awardSeq=0
+const teamPick=$('awTeam'),kindPick=$('awKind'),person=$('awName'),scores=[$('awFirst'),$('awSecond')]
+N.forEach((n,j)=>teamPick.add(new Option(n,j)))
+function showGames(){
+ P.map((p,j)=>p.includes(+teamPick.value)?j+1:0).filter(Boolean).forEach((n,j)=>scores[j].previousElementSibling.textContent='予選'+n)
+}
+teamPick.onchange=showGames
+showGames()
+function clearEntry(){
+ editing=null;person.value='';scores.forEach(s=>s.value='');$('awSave').textContent='追加';$('awDelete').hidden=true
+}
+function editEntry(row){
+ editing=row;teamPick.value=row.team;kindPick.value=row.kind;person.value=row.name
+ scores.forEach((s,j)=>s.value=row.points[j]??'')
+ showGames();$('awSave').textContent='更新';$('awDelete').hidden=false;$('awMsg').textContent='選手を編集中'
+ $('awForm').scrollIntoView({block:'center'})
+}
+function best(row){return row.points.map(x=>x??-1).sort((a,b)=>b-a)}
+function compare(a,b){const x=best(a),y=best(b);return y[0]-x[0]||y[1]-x[1]}
+function awards(rows){
+ if(JSON.stringify(rows)===JSON.stringify(awardRows))return
+ awardRows=rows
+ for(const k of ['K','S']){
+ const body=$('aw'+k);body.replaceChildren()
+ const list=rows.filter(x=>x.kind===k).sort(compare)
+ let rank=0
+ list.forEach((row,j)=>{
+ if(!j||compare(row,list[j-1]))rank=j+1
+ const tr=body.insertRow()
+ for(const v of [rank,N[row.team],row.name,...row.points,best(row)[0]])tr.insertCell().textContent=v===null?'—':typeof v==='number'?v.toLocaleString('ja-JP'):v
+ const btn=document.createElement('button');btn.textContent='編集';btn.onclick=()=>{if(!awardPending)editEntry(row)}
+ tr.insertCell().append(btn)
+ })
+ }
+}
+async function saveAward(remove=false){
+ if(awardPending||!online)return
+ const entry=remove?editing:{team:+teamPick.value,kind:kindPick.value,name:person.value.trim(),points:scores.map(s=>s.value===''?null:Number(s.value))}
+ if(!entry||!entry.name||entry.points.every(x=>x===null)||!remove&&scores.some(s=>s.value&&!/^\d{1,7}$/.test(s.value))){$('awMsg').textContent='選手名と予選スコア（半角数字）を入力してください。';return}
+ if(remove&&!confirm(entry.name+' の個人記録を2試合分削除しますか？'))return
+ awardPending=true;awardSeq++;$('awForm').inert=true;$('awMsg').textContent='保存中…'
+ try{
+ const r=await fetch(base+'/functions/v1/artist27-individual',{method:'POST',headers:{'x-panel':token},body:JSON.stringify({...entry,id:editing?.id??null,previous:editing?.version,remove}),signal:AbortSignal.timeout(10000)})
+ if(!r.ok)throw Error(r.status)
+ awards((await r.json()).awards);clearEntry();$('awMsg').textContent=remove?'削除しました':'保存しました'
+ }catch(e){$('awMsg').textContent=e.message==='422'?'登録済みです。順位表の「編集」から入力してください。':e.message==='409'?'同時更新がありました。順位表を確認し、編集し直してください。':'保存を確認できません。順位表と接続を確認してください。'}
+ finally{awardSeq++;awardPending=false;$('awForm').inert=false}
+}
 async function sync(write=false){
+ const seq=awardSeq
  if(busy)return
  if(write)busy=true
  const sent=state.v
@@ -427,6 +484,7 @@ async function sync(write=false){
  state=data;D=structuredClone(data.D);i=data.i;paint()
  if(!fx&&queue.length)next()
  }
+ if(!write&&data.D&&(role===0||role===5)&&seq===awardSeq&&!awardPending){awardBox.hidden=false;awards(data.awards||[])}
  online=!!data.D
  $('status').textContent=['管理者','キラー担当','サバ担当',null,null,'運営共通'][role]+(online?' ・ 同期中':' ・ 管理者の開始待ち')
  if(response.status===409)alert('入力は反映されませんでした。最新の得点を確認してください。')
